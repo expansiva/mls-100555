@@ -1,27 +1,68 @@
 /// <mls fileReference="_100555_/l2/pluginProject/pluginProjectFindFiles.ts" enhancement="_102027_/l2/enhancementLit" />
 
-import { html, svg, TemplateResult } from 'lit';
-import { customElement, property } from 'lit/decorators.js';
-import { repeat } from 'lit/directives/repeat.js';
+import { html, svg, nothing, TemplateResult } from 'lit';
+import { customElement, property, state } from 'lit/decorators.js';
 import { PluginBaseModule } from '/_102027_/l2/pluginBaseModule.js';
-import { MindMapData } from '/_102027_/l2/libMindMap.js'
+import { MindMapData } from '/_102027_/l2/libMindMap.js';
 import '/_100554_/l2/widgetMindMapL4.js';
+import {
+    FILE_TYPES,
+    buildMatcher,
+    candidateFiles,
+    displayPath,
+    runLimited,
+    searchContent,
+    splitByRanges,
+    type ILineMatch,
+} from '/_100555_/l2/pluginProject/pluginProjectFindFilesCore.js';
 
 /// **collab_i18n_start**
 const message_pt = {
-    btnSearch: 'Pesquisar',
-    lblSearch: 'Texto a pesquisar (texto ou regex):',
-    lblChoice: 'Selecionar tipo de arquivo:',
-    lblPrj: 'Selecionar o projeto:',
-    lblTotal: 'Total arquivos encontrados:',
-}
+    placeholder: 'Pesquisar nos arquivos…',
+    search: 'Pesquisar',
+    cancel: 'Cancelar',
+    project: 'Projeto',
+    allProjects: 'Todos os projetos',
+    types: 'Tipos',
+    caseSensitive: 'Diferenciar maiúsculas e minúsculas',
+    regex: 'Usar expressão regular',
+    listView: 'Lista',
+    mapView: 'Mapa',
+    hint: 'Digite um texto e tecle Enter. Use .* para expressão regular e Aa para diferenciar maiúsculas.',
+    searching: 'Pesquisando {done} de {total} arquivos…',
+    cancelled: 'Pesquisa cancelada: {matches} ocorrências em {files} arquivos até aqui.',
+    summary: '{matches} ocorrências em {files} arquivos ({scanned} arquivos lidos).',
+    noResults: 'Nenhum resultado em {scanned} arquivos.',
+    noTypes: 'Marque ao menos um tipo de arquivo.',
+    invalidRegex: 'Expressão regular inválida: {error}',
+    more: '+{count} ocorrências não listadas neste arquivo',
+    line: 'Linha {line}',
+    toggleFile: 'Mostrar ou esconder as linhas deste arquivo',
+    openAt: 'Abrir {path} na linha {line}',
+};
 
 const message_en = {
-    btnSearch: 'Search',
-    lblSearch: 'Text to search (text or regex):',
-    lblChoice: 'Select file type:',
-    lblPrj: 'Select project:',
-    lblTotal: 'Total files found:',
+    placeholder: 'Search in files…',
+    search: 'Search',
+    cancel: 'Cancel',
+    project: 'Project',
+    allProjects: 'All projects',
+    types: 'Types',
+    caseSensitive: 'Match case',
+    regex: 'Use regular expression',
+    listView: 'List',
+    mapView: 'Map',
+    hint: 'Type some text and press Enter. Use .* for a regular expression and Aa to match case.',
+    searching: 'Searching {done} of {total} files…',
+    cancelled: 'Search cancelled: {matches} matches in {files} files so far.',
+    summary: '{matches} matches in {files} files ({scanned} files read).',
+    noResults: 'No results in {scanned} files.',
+    noTypes: 'Select at least one file type.',
+    invalidRegex: 'Invalid regular expression: {error}',
+    more: '+{count} more matches in this file',
+    line: 'Line {line}',
+    toggleFile: 'Show or hide this file\'s lines',
+    openAt: 'Open {path} at line {line}',
 };
 
 type MessageType = typeof message_en;
@@ -32,255 +73,431 @@ const messages: { [key: string]: MessageType } = {
 }
 /// **collab_i18n_end**
 
+const STORAGE_KEY = 'collab.pluginFindFiles.v1';
+const CONCURRENCY = 8;
+const MAX_PER_FILE = 50;
+const ALL = 'all';
+
+interface IFileResult {
+    key: string;
+    path: string;
+    matches: ILineMatch[];
+    total: number;
+}
+
+interface ISaved {
+    text?: string;
+    regex?: boolean;
+    caseSensitive?: boolean;
+    types?: string[];
+    project?: string;
+}
+
+function fill(template: string, values: Record<string, string | number>): string {
+    return template.replace(/\{(\w+)\}/g, (_, k) => (k in values ? String(values[k]) : `{${k}}`));
+}
+
 @customElement('plugin-project--plugin-project-find-files-100555')
 export class PluginProjectFindFiles extends PluginBaseModule {
 
     private msg: MessageType = messages['en'];
-    private matchedFiles: string[] = [];
-    private usingRegex: boolean = false;
-    private progressValue: number = 0;
+    private uiLang = 'en';
+    /** bumped on every search and on cancel; a running search stops when it no longer matches */
+    private searchId = 0;
 
     @property() mode: 'list' | 'map' = 'list';
-    @property({ type: String }) dataJson: MindMapData | undefined;
+    @property({ attribute: false }) dataJson: MindMapData | undefined;
 
-    async updated(changedProperties: Map<string | number | symbol, unknown>) {
-        super.updated(changedProperties);
-        const propMode = changedProperties.get('mode');
-        if (propMode) {
-            this.dataJson = undefined;
-            this.configMode();
-        }
+    @state() text = '';
+    @state() regex = false;
+    @state() caseSensitive = false;
+    @state() types: string[] = ['.ts'];
+    @state() project = '';
+    @state() phase: 'idle' | 'searching' | 'done' | 'cancelled' = 'idle';
+    @state() done = 0;
+    @state() total = 0;
+    @state() results: IFileResult[] = [];
+    @state() error = '';
+    @state() collapsed = new Set<string>();
+
+    connectedCallback() {
+        super.connectedCallback();
+        this.restore();
     }
 
+    disconnectedCallback() {
+        this.searchId++;
+        super.disconnectedCallback();
+    }
+
+    updated(changed: Map<string | number | symbol, unknown>) {
+        super.updated(changed);
+        if (changed.has('mode') && this.mode === 'map') this.configMode();
+    }
+
+    // ---- persistence: per-viewer convenience only, never required ----
+
+    private restore() {
+        try {
+            const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}') as ISaved;
+            if (typeof saved.text === 'string') this.text = saved.text;
+            if (typeof saved.regex === 'boolean') this.regex = saved.regex;
+            if (typeof saved.caseSensitive === 'boolean') this.caseSensitive = saved.caseSensitive;
+            if (Array.isArray(saved.types)) {
+                const types = saved.types.filter(t => (FILE_TYPES as readonly string[]).includes(t));
+                if (types.length) this.types = types;
+            }
+            if (typeof saved.project === 'string') this.project = saved.project;
+        } catch { /* storage unavailable: keep defaults */ }
+    }
+
+    private persist() {
+        try {
+            const saved: ISaved = { text: this.text, regex: this.regex, caseSensitive: this.caseSensitive, types: this.types, project: this.project };
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(saved));
+        } catch { /* storage unavailable */ }
+    }
+
+    // ---- projects ----
+
+    private projectIds(): number[] {
+        const actual = mls.actualProject as number;
+        if (!actual) return [];
+        const deps = mls.l5.getProjectDependencies(actual, false) || [];
+        return [actual, ...deps.filter(p => p !== actual)];
+    }
+
+    private projectLabel(p: number): string {
+        let name = '';
+        try { name = mls.l5.getProjectDetails(p)?.name || ''; } catch { /* no details */ }
+        return name && name !== String(p) ? `${name} (${p})` : String(p);
+    }
+
+    /** the selected project, falling back to the open one when the saved choice is gone */
+    private selectedProject(ids: number[]): string {
+        if (this.project === ALL) return ALL;
+        return ids.map(String).includes(this.project) ? this.project : String(ids[0] ?? '');
+    }
+
+    // ---- render ----
+
     render(): TemplateResult {
-        const lang = this.getMessageKey(messages);
-        this.msg = messages[lang];
-        if (this.scope !== "dashboard") return html``;
+        this.uiLang = this.getMessageKey(messages);
+        this.msg = messages[this.uiLang];
+        if (this.scope !== 'dashboard') return html``;
         return html`
-            <div class="plugin-container">
-                ${this.renderHeader()}
-                ${this.renderBody()}
+            <div class="plugin-container ff">
+                <header class="ff-header">
+                    <span class="ff-icon" aria-hidden="true">${pluginData.getSvg()}</span>
+                    <h2>${pluginData.title}</h2>
+                    ${this.renderViewToggle()}
+                </header>
+                ${this.renderForm()}
+                ${this.renderStatus()}
                 ${this.mode === 'list' ? this.renderList() : this.renderMap()}
             </div>
         `;
     }
 
-    renderHeader(): TemplateResult {
+    private renderViewToggle(): TemplateResult {
+        const btn = (view: 'list' | 'map', label: string, icon: TemplateResult) => html`
+            <button type="button" class="ff-icon-btn" data-view=${view} aria-pressed=${this.mode === view}
+                title=${label} aria-label=${label} @click=${this.changeMode}>${icon}</button>`;
         return html`
-            <header>
-                <span class="svg-container">${pluginData.getSvg()}</span>
-                <span>${pluginData.title}</span>
-            </header>
+            <div class="ff-toggle" role="group">
+                ${btn('list', this.msg.listView, svg`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>`)}
+                ${btn('map', this.msg.mapView, svg`<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="6" r="2" fill="currentColor"/><circle cx="6" cy="18" r="2" fill="currentColor"/><circle cx="18" cy="18" r="2" fill="currentColor"/><path d="M12 8v4M10 14l-4 2M14 14l4 2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>`)}
+            </div>`;
+    }
+
+    private renderForm(): TemplateResult {
+        const ids = this.projectIds();
+        const selected = this.selectedProject(ids);
+        const searching = this.phase === 'searching';
+        return html`
+            <form class="ff-form" @submit=${this.onSubmit} @keydown=${this.onKeyDown}>
+                <div class="ff-query ${this.error ? 'is-invalid' : ''}">
+                    <input name="searchText" type="search" autocomplete="off" spellcheck="false"
+                        placeholder=${this.msg.placeholder} aria-label=${this.msg.placeholder}
+                        aria-invalid=${this.error ? 'true' : 'false'}
+                        .value=${this.text} @input=${this.onInput} />
+                    <button type="button" class="ff-opt" aria-pressed=${this.caseSensitive}
+                        title=${this.msg.caseSensitive} aria-label=${this.msg.caseSensitive}
+                        @click=${() => this.toggleOption('caseSensitive')}>Aa</button>
+                    <button type="button" class="ff-opt" aria-pressed=${this.regex}
+                        title=${this.msg.regex} aria-label=${this.msg.regex}
+                        @click=${() => this.toggleOption('regex')}>.*</button>
+                </div>
+
+                <label class="ff-field">
+                    <span>${this.msg.project}</span>
+                    <select name="filterProject" @change=${this.onProject}>
+                        ${ids.map(p => html`<option value=${String(p)} ?selected=${selected === String(p)}>${this.projectLabel(p)}</option>`)}
+                        ${ids.length > 1 ? html`<option value=${ALL} ?selected=${selected === ALL}>${this.msg.allProjects}</option>` : nothing}
+                    </select>
+                </label>
+
+                ${searching
+                    ? html`<button type="button" class="ff-btn is-secondary" @click=${this.cancel}>${this.msg.cancel}</button>`
+                    : html`<button type="submit" class="ff-btn">${this.msg.search}</button>`}
+
+                <fieldset class="ff-types">
+                    <legend>${this.msg.types}</legend>
+                    ${FILE_TYPES.map(t => html`
+                        <button type="button" class="ff-chip" aria-pressed=${this.types.includes(t)}
+                            @click=${() => this.toggleType(t)}>${t}</button>`)}
+                </fieldset>
+            </form>
         `;
     }
 
-    renderBody(): TemplateResult {
-        const projects = [
-            mls.actualProject as number,
-            ...mls.l5.getProjectDependencies(mls.actualProject || 0, false) || []
-        ];
-
-        return html`
-            <div class="body">
-                <div class="form-group" style="width:15%; min-width:140px">
-                    <label for="filterProject">${this.msg.lblPrj}</label>
-                    <select name="filterProject">
-                        ${repeat(
-                            projects,
-                            (project:number) => project,
-                            (project:number) => html` <option value="${project}"> ${project} </option> ` )}
-                    </select>
-                </div>
-
-                <div class="form-group" style="width:15%; min-width:140px">
-                    <label for="fileType">${this.msg.lblChoice}</label>
-                    <select name="fileType">
-                        <option value=".ts">.ts - typescript</option>
-                        <option value=".html">.html - page</option>
-                        <option value=".less">.less - style</option>
-                        <option value=".test.ts">.test.ts - test</option>
-                    </select>
-                </div>
-                
-                <div class="form-group" style="width:35%; min-width:200px">
-                    <label for="searchText">${this.msg.lblSearch}</label>
-                    <input name="searchText" type="text"  autocomplete="off"/>     
-                </div>
-                <div class="view-toggle">
-                    <button class="btn is-active" @click=${this.changeMode} mode="list" data-view="list" title="List view">
-                        <!-- Ícone lista -->
-                        <svg viewBox="0 0 24 24" aria-hidden="true">
-                        <path d="M4 6h16M4 12h16M4 18h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
-                        </svg>
-                    </button>
-
-                    <button class="btn" data-view="mindmap" @click=${this.changeMode} mode="map" title="Mindmap view">
-                        <!-- Ícone mindmap -->
-                        <svg viewBox="0 0 24 24" aria-hidden="true">
-                        <circle cx="12" cy="6" r="2" fill="currentColor"/>
-                        <circle cx="6" cy="18" r="2" fill="currentColor"/>
-                        <circle cx="18" cy="18" r="2" fill="currentColor"/>
-                        <path d="M12 8v4M10 14l-4 2M14 14l4 2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
-                        </svg>
-                    </button>
-                </div>
-                <button @click="${this.onSearch}" class="btn-primary"  style="width:10%; min-width:80px">${this.msg.btnSearch}</button>
-            </div>
-            <div class="progress-section">
-                <progress value="${this.progressValue}" max="100"></progress>
-                <p class="result-info">${this.msg.lblTotal} ${this.matchedFiles.length}, regex:${this.usingRegex}</p>
-            </div>
-        `;
-    }
-
-    renderList() {
-        return html`
-
-            <ul class="results-list">
-                ${this.matchedFiles.slice().sort((a, b) => a.localeCompare(b)).map(file => html`<li @click="${this.openFile}">${file}</li>`)}
-            </ul>
-        `
-    }
-
-    renderMap() {
-        if (!this.dataJson) return html``;
-        return html`<widget-mind-map-l4-100554 .mapState=${this.dataJson} showbreadcrumb="off"></widget-mind-map-l4-100554>`
-    }
-
-    async onSearch() {
-        const fileType = (this.querySelector('[name="fileType"]') as HTMLSelectElement).value;
-        const searchText = (this.querySelector('[name="searchText"]') as HTMLInputElement).value;
-        const project = +(this.querySelector('[name="filterProject"]') as HTMLSelectElement).value;
-        const files = Object.entries(mls.stor.files)
-            .filter(([, file]) => file.project === project && file.extension === fileType)
-            .map(([key]) => key);
-        await this.searchFiles(files, searchText);
-    }
-
-    async searchFiles(files: string[], searchText: string) {
-        this.matchedFiles = [];
-        this.progressValue = 0;
-        let filesProcessed = 0;
-
-        let regex: RegExp | null = null;
-        this.usingRegex = false;
-        try {
-            if (searchText.startsWith('/') && searchText.endsWith('/')) {
-                const pattern = searchText.slice(1, -1);
-                regex = new RegExp(pattern);
-                this.usingRegex = true;
-            } else {
-                regex = null;
-            }
-        } catch {
-            regex = null;
+    private renderStatus(): TemplateResult {
+        const files = this.results.length;
+        const matches = this.results.reduce((s, r) => s + r.total, 0);
+        if (this.error) return html`<p class="ff-status is-error" role="alert">${this.error}</p>`;
+        if (this.phase === 'idle') return html`<p class="ff-status">${this.msg.hint}</p>`;
+        if (this.phase === 'searching') {
+            const pct = this.total ? Math.round((this.done / this.total) * 100) : 0;
+            return html`
+                <div class="ff-status" role="status">
+                    <span>${fill(this.msg.searching, { done: this.fmt(this.done), total: this.fmt(this.total) })}</span>
+                    <span class="ff-progress"><span style="width:${pct}%"></span></span>
+                </div>`;
         }
+        if (this.phase === 'cancelled') {
+            return html`<p class="ff-status" role="status">${fill(this.msg.cancelled, { matches: this.fmt(matches), files: this.fmt(files) })}</p>`;
+        }
+        if (!files) return html`<p class="ff-status" role="status">${fill(this.msg.noResults, { scanned: this.fmt(this.total) })}</p>`;
+        return html`<p class="ff-status" role="status">${fill(this.msg.summary, { matches: this.fmt(matches), files: this.fmt(files), scanned: this.fmt(this.total) })}</p>`;
+    }
 
-        const promises = files.map(async (file) => {
-            const fileContent: string | Blob | null = await mls.stor.files[file].getContent("");
-            if (typeof fileContent === 'string') {
-                const lines = fileContent.split('\n');
-                const found = lines.some(line => {
-                    if (regex) {
-                        return regex.test(line);
-                    } else {
-                        return line.includes(searchText);
-                    }
-                });
-                if (found) {
-                    this.matchedFiles.push(file);
-                }
-            }
-            filesProcessed++;
-            this.progressValue = (filesProcessed / files.length) * 100;
-            this.requestUpdate();
-        });
+    private renderList(): TemplateResult {
+        return html`
+            <ul class="results-list ff-results">
+                ${this.results.map(r => {
+                    const open = !this.collapsed.has(r.key);
+                    return html`
+                        <li class="ff-file">
+                            <button type="button" class="ff-file-head" aria-expanded=${open} title=${this.msg.toggleFile}
+                                @click=${() => this.toggleFile(r.key)}>
+                                <span class="ff-caret" aria-hidden="true">${open ? '▾' : '▸'}</span>
+                                <span class="ff-path">${r.path}</span>
+                                <span class="ff-count">${this.fmt(r.total)}</span>
+                            </button>
+                            ${open ? html`
+                                <ol class="ff-lines">
+                                    ${r.matches.map(m => html`
+                                        <li>
+                                            <button type="button" class="ff-line"
+                                                title=${fill(this.msg.openAt, { path: r.path, line: m.line })}
+                                                @click=${() => this.openFile(r.key, m.line, m.column)}>
+                                                <span class="ff-lineno" aria-label=${fill(this.msg.line, { line: m.line })}>${m.line}</span>
+                                                <code>${splitByRanges(m.text, m.ranges).map(p => p.hit ? html`<mark>${p.text}</mark>` : p.text)}</code>
+                                            </button>
+                                        </li>`)}
+                                </ol>
+                                ${r.total > r.matches.length
+                                    ? html`<p class="ff-more">${fill(this.msg.more, { count: this.fmt(r.total - r.matches.length) })}</p>`
+                                    : nothing}
+                            ` : nothing}
+                        </li>`;
+                })}
+            </ul>
+        `;
+    }
 
-        await Promise.all(promises);
+    private renderMap(): TemplateResult {
+        if (!this.dataJson || !this.results.length) return html``;
+        return html`<widget-mind-map-l4-100554 .mapState=${this.dataJson} showbreadcrumb="off"></widget-mind-map-l4-100554>`;
+    }
+
+    private fmt(n: number): string {
+        return n.toLocaleString(this.uiLang);
+    }
+
+    // ---- form events ----
+
+    private onInput(e: Event) {
+        this.text = (e.target as HTMLInputElement).value;
+        if (this.error) this.error = '';
+    }
+
+    private onKeyDown(e: KeyboardEvent) {
+        if (e.key === 'Escape' && this.phase === 'searching') {
+            e.preventDefault();
+            this.cancel();
+        }
+    }
+
+    private onSubmit(e: Event) {
+        e.preventDefault();
+        this.onSearch();
+    }
+
+    private onProject(e: Event) {
+        this.project = (e.target as HTMLSelectElement).value;
+        this.persist();
+    }
+
+    private toggleOption(name: 'regex' | 'caseSensitive') {
+        this[name] = !this[name];
+        this.error = '';
+        this.persist();
+    }
+
+    private toggleType(type: string) {
+        this.types = this.types.includes(type) ? this.types.filter(t => t !== type) : [...this.types, type];
+        this.persist();
+    }
+
+    private toggleFile(key: string) {
+        const next = new Set(this.collapsed);
+        if (next.has(key)) next.delete(key); else next.add(key);
+        this.collapsed = next;
     }
 
     changeMode(e: MouseEvent) {
-        const el = e.target as HTMLElement;
-        if (!el) return;
+        const btn = (e.currentTarget as HTMLElement | null)?.closest<HTMLElement>('[data-view]');
+        const view = btn?.dataset.view;
+        if (view === 'list' || view === 'map') this.mode = view;
+    }
 
-        const father = el.closest('.view-toggle');
-        if (!father) return;
+    // ---- search ----
 
-        const remove = father.querySelector('.is-active')
-        const add = document.querySelector('.btn:not(.is-active)');
-        if (!remove || !add) return;
-        remove.classList.remove('is-active');
-        add.classList.add('is-active');
+    cancel() {
+        if (this.phase !== 'searching') return;
+        this.searchId++;
+        this.phase = 'cancelled';
+    }
 
-        this.mode = add.getAttribute('mode') as any | 'list';
+    async onSearch() {
+        if (this.phase === 'searching') return;
+        const matcher = buildMatcher(this.text, { regex: this.regex, caseSensitive: this.caseSensitive });
+        if (!matcher.ok) {
+            this.error = matcher.reason === 'invalid' ? fill(this.msg.invalidRegex, { error: matcher.error || '' }) : '';
+            if (matcher.reason === 'empty') (this.querySelector('[name="searchText"]') as HTMLInputElement | null)?.focus();
+            return;
+        }
+        if (!this.types.length) {
+            this.error = this.msg.noTypes;
+            return;
+        }
+        this.error = '';
+        this.persist();
+
+        const ids = this.projectIds();
+        const selected = this.selectedProject(ids);
+        const projects = selected === ALL ? ids : [Number(selected)];
+        const files = mls.stor.files as Record<string, mls.stor.IFileInfo>;
+        const keys = candidateFiles(files, { projects, extensions: this.types });
+
+        const id = ++this.searchId;
+        const found: IFileResult[] = [];
+        this.results = [];
+        this.collapsed = new Set();
+        this.dataJson = undefined;
+        this.done = 0;
+        this.total = keys.length;
+        this.phase = 'searching';
+
+        let lastPaint = 0;
+        await runLimited(keys, CONCURRENCY, async (key, index) => {
+            const file = files[key];
+            let content: string | Blob | null = null;
+            try {
+                content = file ? await file.getContent('') : null;
+            } catch (err) {
+                console.warn('[find-files] could not read', key, err);
+            }
+            if (id !== this.searchId) return;
+            if (typeof content === 'string') {
+                const r = searchContent(content, matcher, MAX_PER_FILE);
+                if (r.total) found[index] = { key, path: displayPath(file), matches: r.matches, total: r.total };
+            }
+            this.done++;
+            // repaint at most every 100ms; results keep the file order, whatever the read order
+            const now = Date.now();
+            if (now - lastPaint > 100) {
+                lastPaint = now;
+                this.results = found.filter(Boolean);
+            }
+        }, () => id !== this.searchId);
+
+        if (id !== this.searchId) {
+            // cancelled: keep what was found until then, unless a newer search took over
+            const phase = this.phase as PluginProjectFindFiles['phase'];
+            if (phase === 'cancelled') this.results = found.filter(Boolean);
+            return;
+        }
+        this.results = found.filter(Boolean);
+        this.phase = 'done';
+        if (this.mode === 'map') this.configMode();
     }
 
     configMode() {
-        const center = 'findFiles'
-        const js = {
-            current: center,
-            nodes: [] as any[]
-        }
-
+        const center = 'findFiles';
         const main = {
             id: center,
-            label: "Find Files",
-            type: "findFile",
-            meta: {
-                fileKey: "findFiles"
-            },
-            related: [] as any[]
-        }
-
-        js.nodes.push(main);
-
-        this.matchedFiles.slice().sort((a, b) => a.localeCompare(b)).forEach((i) => {
-
-            if (!mls.stor.files[i]) return;
-            const id = center + '_' + i;
+            label: 'Find Files',
+            type: 'findFile',
+            meta: { fileKey: 'findFiles' },
+            related: [] as string[],
+        };
+        const nodes: any[] = [main];
+        for (const r of this.results) {
+            const file = mls.stor.files[r.key];
+            if (!file) continue;
+            const id = center + '_' + r.key;
             main.related.push(id);
-
-            const item = {
+            nodes.push({
                 id,
-                label: mls.stor.convertFileToFileReference(mls.stor.files[i]),
-                type: "findFile_item",
+                label: mls.stor.convertFileToFileReference(file),
+                type: 'findFile_item',
                 related: [],
-                meta: {
-                    fileKey: "findFiles"
-                },
-                navigate: true
+                meta: { fileKey: 'findFiles' },
+                navigate: true,
+            });
+        }
+        this.dataJson = { current: center, nodes } as any;
+    }
+
+    // ---- open ----
+
+    async openFile(key: string, line?: number, column?: number) {
+        const file = mls.stor.files[key];
+        if (!file) return;
+        await this.fireEvents('open', file);
+        if (line) this.revealLine(file, line, column || 1);
+    }
+
+    /**
+     * The open event carries no line, so once the editor shows the file's model, move the
+     * cursor there. Best effort: gives up quietly after ~3s if no editor shows the model.
+     */
+    private async revealLine(file: mls.stor.IFileInfo, line: number, column: number) {
+        try {
+            const base = await file.getOrCreateModel();
+            const model = base?.model;
+            if (!model) return;
+            for (let attempt = 0; attempt < 30; attempt++) {
+                const editors = mls.editor.findEditorsByModel(model) || [];
+                if (editors.length) {
+                    const end = model.getLineMaxColumn(Math.min(line, model.getLineCount()));
+                    for (const ed of editors) {
+                        ed.setSelection({ startLineNumber: line, startColumn: column, endLineNumber: line, endColumn: end });
+                        ed.revealLineInCenter(line);
+                    }
+                    return;
+                }
+                await new Promise(r => setTimeout(r, 100));
             }
-
-            js.nodes.push(item);
-        });
-
-
-        this.dataJson = js;
-
+        } catch (err) {
+            console.warn('[find-files] could not reveal line', err);
+        }
     }
-
-
-    openFile(e: MouseEvent) {
-
-        const el = e.target as HTMLElement;
-        if (!el) return;
-
-        const li = el.closest('li');
-        if (!li) return;
-
-        const key = li.innerText;
-
-        const f = mls.stor.files[key];
-        if (!f) return;
-
-        this.fireEvents('open', f);
-    }
-
 
     async fireEvents(action: string, file: mls.stor.IFileInfo, timeout: number = 0) {
-
         try {
-
             const params = {} as mls.events.IFileAction;
 
             await file.getOrCreateModel();
@@ -294,20 +511,16 @@ export class PluginProjectFindFiles extends PluginBaseModule {
             params.position = 'left';
 
             if (['open'].includes(action)) {
-
                 let name = `_${file.project}_${file.shortName}`;
                 if (file.folder) name = `_${file.project}_${file.folder}/${file.shortName}`;
                 mls.actual[2].setFullName(name);
-                mls.actual[2]['left'] = file
-
+                mls.actual[2]['left'] = file;
             }
 
             mls.events.fire([mls.actualLevel], ['FileAction'], JSON.stringify(params), timeout);
-
         } catch (err: any) {
-
+            console.error('[find-files] could not open file', err);
         }
-
     }
 
 }

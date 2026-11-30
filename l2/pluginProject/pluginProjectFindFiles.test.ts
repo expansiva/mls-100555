@@ -20,19 +20,15 @@ export const tests: IPluginTestCase[] = [
         { input: { scope: 'detail' }, expected: { containerRendered: false } },
     ]},
 
-    // Peculiarity: passing `mode: 'map'` as a mount property (different from the class default
-    // 'list') makes Lit's `updated()` see 'mode' as changed on the very first update, which
-    // auto-triggers `configMode()` — so the mind-map widget already renders (with just the root
-    // node, since `matchedFiles` is still empty) even though no search ever ran.
+    // The map only renders once a search has results, so an empty plugin shows neither the map nor a stale one.
     { functionName: 'testRenderModeSwitch', env: 'browser', params: [
         { input: { mode: 'list' }, expected: { hasResultsList: true, hasMindMap: false } },
         { input: { mode: 'map' }, expected: { hasResultsList: false, hasMindMap: false } },
     ]},
 
-    // `configMode()` silently drops any matched file that no longer exists in `mls.stor.files` —
-    // only the root "findFiles" node survives when every matched key is unknown to the project.
+    // `configMode()` drops any result whose file no longer exists in `mls.stor.files`: only the root node survives.
     { functionName: 'testConfigModeDropsMissingFiles', env: 'browser', params: [
-        { input: { matchedFiles: ['definitely_missing_key_1', 'definitely_missing_key_2'] }, expected: { nodeCount: 1, current: 'findFiles' } },
+        { input: { results: ['definitely_missing_key_1', 'definitely_missing_key_2'] }, expected: { nodeCount: 1, current: 'findFiles' } },
     ]},
 
     // ---- vscode: pure logic, no DOM involved ----
@@ -77,10 +73,10 @@ export async function testRenderModeSwitch(testCase: { input: { mode: 'list' | '
     }
 }
 
-export async function testConfigModeDropsMissingFiles(testCase: { input: { matchedFiles: string[] }; expected: any }): Promise<string> {
+export async function testConfigModeDropsMissingFiles(testCase: { input: { results: string[] }; expected: any }): Promise<string> {
     try {
         const el = await mount<PluginProjectFindFiles>(TAG, { scope: 'dashboard' });
-        (el as any).matchedFiles = testCase.input.matchedFiles;
+        (el as any).results = testCase.input.results.map(key => ({ key, path: key, matches: [], total: 1 }));
         (el as any).configMode();
         const dataJson = (el as any).dataJson;
         const result = { nodeCount: dataJson.nodes.length, current: dataJson.current };
