@@ -20,11 +20,11 @@ export const tests: IPluginTestCase[] = [
         { input: { scope: 'detail' }, expected: { containerRendered: false } },
     ]},
 
-    // `prepare()` only reads project data (settings/details/config/file count) — no writes — so it's
+    // `prepare()` only reads project data (config, design systems, stor files) — no writes — so it's
     // safe to run against the real open project. We assert shape, not exact values, since the numbers
     // depend on whatever project happens to be open when the runner executes.
     { functionName: 'testPrepare', env: 'browser', params: [
-        { expected: { designSystemsIsNumber: true, filesIsNumber: true, lastModifiedIsString: true } },
+        { expected: { settled: true, dataShapeOk: true } },
     ]},
 
     // ---- vscode: pure logic, no DOM involved ----
@@ -47,7 +47,7 @@ export async function testSmoke(testCase: { expected: any }): Promise<string> {
 export async function testRenderRespectsScope(testCase: { input: { scope: string }; expected: any }): Promise<string> {
     try {
         const el = await mount<PluginProjectUsage>(TAG, { scope: testCase.input.scope as any });
-        const result = { containerRendered: !!query(el, '.plugin-container') };
+        const result = { containerRendered: !!query(el, '.usage') };
         compare(result, testCase.expected);
         return JSON.stringify(result);
     } finally {
@@ -59,10 +59,16 @@ export async function testPrepare(testCase: { expected: any }): Promise<string> 
     try {
         const el = await mount<PluginProjectUsage>(TAG, { scope: 'dashboard' });
         await el.prepare();
+        const data = el.data;
         const result = {
-            designSystemsIsNumber: typeof el.designSystems === 'number',
-            filesIsNumber: typeof el.files === 'number',
-            lastModifiedIsString: typeof el.projectLastModified === 'string',
+            // 'noProject' is a valid end state when the runner has no project open
+            settled: el.loadState === 'ready' || el.loadState === 'noProject',
+            dataShapeOk: el.loadState !== 'ready' || (!!data
+                && Array.isArray(data.modules)
+                && Array.isArray(data.designSystems)
+                && Array.isArray(data.languages)
+                && typeof data.files.sources === 'number'
+                && data.files.levels.every(l => typeof l.level === 'number')),
         };
         compare(result, testCase.expected);
         return JSON.stringify(result);

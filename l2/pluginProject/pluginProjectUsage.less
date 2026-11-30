@@ -1,0 +1,585 @@
+/// <mls fileReference="_100555_/l2/pluginProject/pluginProjectUsage.less" enhancement="_102027_/l2/enhancementStyle" />
+
+plugin-project--plugin-project-usage-100555 {
+    display: block;
+    width: 100%;
+    height: 100%;
+    overflow: auto;
+    box-sizing: border-box;
+    background: @surface-bg;
+    color: @text-default;
+    font-family: @font-family-primary;
+    font-size: @font-size-16;
+
+    *,
+    *::before,
+    *::after {
+        box-sizing: border-box;
+    }
+
+    .usage {
+        display: flex;
+        flex-direction: column;
+        gap: @space-16;
+        padding: @space-16;
+    }
+
+    .usage-header {
+        display: flex;
+        align-items: center;
+        gap: @space-8;
+        padding-bottom: @space-8;
+        border-bottom: 1px solid @border-subtle;
+
+        h2 {
+            margin: 0 auto 0 0;
+            font-size: @font-size-20;
+            font-weight: @font-weight-bold;
+            color: @text-strong;
+        }
+    }
+
+    .usage-icon {
+        display: inline-flex;
+        color: @text-muted;
+    }
+
+    .usage-updated {
+        font-size: @font-size-12;
+        color: @text-muted;
+    }
+
+    .usage-refresh {
+        width: 28px;
+        height: 28px;
+        border: 1px solid @border-subtle;
+        border-radius: @radius-small;
+        background: transparent;
+        color: @text-default;
+        font-size: @font-size-16;
+        line-height: 1;
+        cursor: pointer;
+
+        &:hover:not(:disabled) {
+            background: @surface-alt-bg;
+        }
+
+        &:disabled {
+            opacity: .5;
+            cursor: default;
+        }
+    }
+
+    button:focus-visible {
+        outline: 2px solid @focus-ring;
+        outline-offset: 2px;
+    }
+
+    .usage-cards {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+        gap: @space-16;
+    }
+
+    .usage-card {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        min-height: 112px;
+        padding: @space-16;
+        border: 1px solid @border-subtle;
+        border-radius: @radius-medium;
+        background: @surface-bg;
+        box-shadow: @shadow-small;
+    }
+
+    .usage-card-label {
+        font-size: @font-size-12;
+        text-transform: uppercase;
+        letter-spacing: .04em;
+        color: @text-muted;
+    }
+
+    .usage-card-value {
+        font-size: @font-size-24;
+        font-weight: @font-weight-bold;
+        line-height: 1.2;
+        color: @text-strong;
+    }
+
+    .usage-card-detail {
+        font-size: @font-size-12;
+        color: @text-muted;
+    }
+
+    .usage-chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px;
+        margin: @space-8 0 0;
+        padding: 0;
+        list-style: none;
+
+        li {
+            padding: 2px 8px;
+            border: 1px solid @border-subtle;
+            border-radius: @radius-pill;
+            background: @surface-alt-bg;
+            font-size: @font-size-12;
+            color: @text-default;
+        }
+
+        li.is-accent {
+            border-color: @chart-series-1;
+            color: @text-strong;
+        }
+
+        li:has(.usage-more) {
+            padding: 0;
+            border: 0;
+            background: transparent;
+        }
+    }
+
+    .usage-more {
+        padding: 2px 4px;
+        border: 0;
+        background: transparent;
+        color: @link-text;
+        font-size: @font-size-12;
+        cursor: pointer;
+    }
+
+    // ---- chart panels ----
+
+    .usage-panels {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(380px, 1fr));
+        gap: @space-16;
+    }
+
+    @media (max-width: 480px) {
+        .usage-panels {
+            grid-template-columns: 1fr;
+        }
+    }
+
+    .usage-panel {
+        min-width: 0;
+        padding: @space-16;
+        border: 1px solid @border-subtle;
+        border-radius: @radius-medium;
+
+        &.is-wide {
+            grid-column: 1 / -1;
+        }
+
+        h3 {
+            margin: 0;
+            font-size: @font-size-16;
+            font-weight: @font-weight-bold;
+            color: @text-strong;
+        }
+
+        .usage-message {
+            margin-top: @space-8;
+        }
+    }
+
+    .usage-panel-sub {
+        margin: 2px 0 12px;
+        font-size: @font-size-12;
+        color: @text-muted;
+    }
+
+    .usage-inline-legend {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px @space-16;
+        margin: 0 0 10px;
+        padding: 0;
+        list-style: none;
+        font-size: @font-size-12;
+
+        li {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+    }
+
+    .usage-swatch {
+        width: 10px;
+        height: 10px;
+        border-radius: 2px;
+    }
+
+    // 1. module x layer
+    .usage-rows {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+    }
+
+    .usage-row {
+        display: grid;
+        grid-template-columns: minmax(90px, 160px) 1fr 44px;
+        align-items: center;
+        gap: 10px;
+        font-size: @font-size-12;
+    }
+
+    .usage-row-name {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        color: @text-default;
+    }
+
+    .usage-row-total {
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+        font-weight: @font-weight-bold;
+        color: @text-strong;
+    }
+
+    .usage-stack {
+        display: flex;
+        gap: 2px;
+        height: 14px;
+
+        > span {
+            min-width: 2px;
+            height: 100%;
+        }
+
+        > span:first-child { border-radius: 4px 0 0 4px; }
+        > span:last-child { border-radius: 0 4px 4px 0; }
+        > span:only-child { border-radius: 4px; }
+    }
+
+    // 2. matrix
+    .usage-matrix-scroll {
+        overflow-x: auto;
+    }
+
+    .usage-matrix {
+        width: 100%;
+        border-collapse: separate;
+        border-spacing: 2px;
+        font-size: @font-size-12;
+
+        th {
+            padding: 4px;
+            font-weight: @font-weight-bold;
+            color: @text-muted;
+            text-align: center;
+            white-space: nowrap;
+        }
+
+        th[scope="row"],
+        thead th:first-child {
+            text-align: left;
+        }
+
+        th[scope="row"] {
+            font-weight: @font-weight-normal;
+            color: @text-default;
+        }
+
+        td {
+            padding: 5px 4px;
+            border-radius: 4px;
+            text-align: center;
+            font-variant-numeric: tabular-nums;
+        }
+
+        td.is-filled {
+            color: @text-strong;
+            background: color-mix(in srgb, @chart-series-1 var(--usage-cell, 40%), transparent);
+        }
+
+        td.is-empty {
+            color: @text-muted;
+            outline: 1px dashed @border-subtle;
+            outline-offset: -1px;
+        }
+    }
+
+    // 3. activity
+    .usage-cols {
+        display: flex;
+        align-items: flex-end;
+        gap: 4px;
+        height: 140px;
+        padding-top: 18px;
+        border-bottom: 1px solid @border-subtle;
+    }
+
+    .usage-col {
+        position: relative;
+        display: flex;
+        flex: 1;
+        align-items: flex-end;
+        height: 100%;
+
+        > span {
+            width: 100%;
+            min-height: 0;
+            border-radius: 4px 4px 0 0;
+        }
+
+        b {
+            position: absolute;
+            left: 0;
+            right: 0;
+            font-size: 11px;
+            text-align: center;
+            color: @text-default;
+        }
+
+        &.is-current > span {
+            outline: 2px solid @chart-series-1;
+            outline-offset: 2px;
+        }
+    }
+
+    .usage-xaxis {
+        display: flex;
+        gap: 4px;
+        margin-top: 4px;
+        font-size: 10px;
+        color: @text-muted;
+
+        span {
+            flex: 1;
+            text-align: center;
+            white-space: nowrap;
+        }
+    }
+
+    // 4. types + coverage
+    .usage-hbars {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+    }
+
+    .usage-hbar {
+        display: grid;
+        grid-template-columns: 70px 1fr 52px;
+        align-items: center;
+        gap: 10px;
+        font-size: @font-size-12;
+
+        code {
+            overflow: hidden;
+            text-overflow: ellipsis;
+            color: @text-default;
+        }
+    }
+
+    .usage-hbar-track {
+        height: 10px;
+
+        > span {
+            display: block;
+            height: 100%;
+            min-width: 2px;
+            border-radius: 0 4px 4px 0;
+        }
+    }
+
+    .usage-hbar-value,
+    .usage-meter-value {
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+        font-weight: @font-weight-bold;
+        color: @text-strong;
+    }
+
+    .usage-meter {
+        margin-top: @space-16;
+    }
+
+    .usage-meter-top {
+        display: flex;
+        justify-content: space-between;
+        gap: @space-8;
+        margin-bottom: 4px;
+        font-size: @font-size-12;
+    }
+
+    .usage-meter-track {
+        display: block;
+        height: 10px;
+        overflow: hidden;
+        border: 1px solid @border-subtle;
+        border-radius: @radius-pill;
+        background: @surface-alt-bg;
+
+        > span {
+            display: block;
+            height: 100%;
+        }
+    }
+
+    // 5. layers donut + list
+    .usage-donut {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: @space-24;
+
+        svg {
+            flex: none;
+        }
+    }
+
+    .usage-arc {
+        fill: none;
+        stroke-width: 22;
+    }
+
+    .usage-donut-total {
+        font-size: 20px;
+        font-weight: @font-weight-bold;
+        fill: @text-strong;
+    }
+
+    .usage-donut-sub {
+        font-size: 11px;
+        fill: @text-muted;
+    }
+
+    .usage-legend {
+        flex: 1;
+        min-width: 240px;
+        max-width: 520px;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+
+        li {
+            display: grid;
+            grid-template-columns: 10px 1fr auto auto;
+            align-items: center;
+            column-gap: @space-16;
+            padding: 6px 0;
+            border-bottom: 1px solid @border-subtle;
+            font-size: @font-size-12;
+            white-space: nowrap;
+        }
+
+        li:last-child {
+            border-bottom: 0;
+        }
+    }
+
+    .usage-dot {
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+    }
+
+    .usage-legend-name {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        color: @text-default;
+    }
+
+    .usage-legend-count {
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+        font-weight: @font-weight-bold;
+        color: @text-strong;
+    }
+
+    .usage-legend-data {
+        min-width: 9em;
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+        color: @text-muted;
+    }
+
+    // status dot of the "not published" card: color + text, never color alone
+    .usage-status {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+
+        i {
+            flex: none;
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+        }
+
+        i.is-warning { background: @status-warning-text; }
+        i.is-ok { background: @status-success-text; }
+    }
+
+    // fixed color per layer: background for HTML marks, stroke for SVG arcs
+    .series-1 { background: @chart-series-1; stroke: @chart-series-1; }
+    .series-2 { background: @chart-series-2; stroke: @chart-series-2; }
+    .series-3 { background: @chart-series-3; stroke: @chart-series-3; }
+    .series-4 { background: @chart-series-4; stroke: @chart-series-4; }
+    .series-5 { background: @chart-series-5; stroke: @chart-series-5; }
+    .series-6 { background: @chart-series-6; stroke: @chart-series-6; }
+    .neutral { background: @text-muted; stroke: @text-muted; }
+
+    .usage-message {
+        margin: 0;
+        padding: @space-16;
+        border: 1px dashed @border-subtle;
+        border-radius: @radius-medium;
+        color: @text-muted;
+        text-align: center;
+    }
+
+    .usage-error {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: @space-16;
+        border-style: solid;
+        border-color: @status-error-text;
+        background: @status-error-bg;
+        color: @status-error-text;
+
+        button {
+            padding: 4px @space-16;
+            border: 0;
+            border-radius: @radius-small;
+            background: @button-primary-bg;
+            color: @button-primary-text;
+            cursor: pointer;
+        }
+    }
+
+    .usage-skeleton {
+        background: @surface-alt-bg;
+        box-shadow: none;
+        animation: usage-pulse 1.2s ease-in-out infinite;
+    }
+
+    .usage-sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip: rect(0 0 0 0);
+        white-space: nowrap;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        .usage-skeleton {
+            animation: none;
+        }
+    }
+}
+
+@keyframes usage-pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: .55; }
+}
