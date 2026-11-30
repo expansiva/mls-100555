@@ -5,6 +5,9 @@ import { customElement, property, state } from 'lit/decorators.js';
 import { PluginBaseModule } from '/_102027_/l2/pluginBaseModule.js';
 import { MindMapData } from '/_102027_/l2/libMindMap.js';
 import '/_100554_/l2/widgetMindMapL4.js';
+import { offerTour } from '/_102027_/l2/tour/tour.js';
+import '/_102027_/l2/tour/tourHelp.js';
+import { FIND_FILES_TOUR } from '/_100555_/l2/tour/tours.js';
 import {
     FILE_TYPES,
     buildMatcher,
@@ -130,9 +133,16 @@ export class PluginProjectFindFiles extends PluginBaseModule {
         super.disconnectedCallback();
     }
 
+    // The first time the search is on screen, its tour is offered (once per version: the engine remembers).
+    private tourOffered = false;
+
     updated(changed: Map<string | number | symbol, unknown>) {
         super.updated(changed);
         if (changed.has('mode') && this.mode === 'map') this.configMode();
+        if (!this.tourOffered && this.scope === 'dashboard') {
+            this.tourOffered = true;
+            setTimeout(() => offerTour(FIND_FILES_TOUR, { busy: this.phase === 'searching' }), 800);
+        }
     }
 
     // ---- persistence: per-viewer convenience only, never required ----
@@ -191,6 +201,7 @@ export class PluginProjectFindFiles extends PluginBaseModule {
                     <span class="ff-icon" aria-hidden="true">${pluginData.getSvg()}</span>
                     <h2>${pluginData.title}</h2>
                     ${this.renderViewToggle()}
+                    <collab-tour-help-102027 .tour=${FIND_FILES_TOUR}></collab-tour-help-102027>
                 </header>
                 ${this.renderForm()}
                 ${this.renderStatus()}
@@ -204,7 +215,7 @@ export class PluginProjectFindFiles extends PluginBaseModule {
             <button type="button" class="ff-icon-btn" data-view=${view} aria-pressed=${this.mode === view}
                 title=${label} aria-label=${label} @click=${this.changeMode}>${icon}</button>`;
         return html`
-            <div class="ff-toggle" role="group">
+            <div class="ff-toggle" role="group" data-tour="findfiles-view">
                 ${btn('list', this.msg.listView, svg`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>`)}
                 ${btn('map', this.msg.mapView, svg`<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="6" r="2" fill="currentColor"/><circle cx="6" cy="18" r="2" fill="currentColor"/><circle cx="18" cy="18" r="2" fill="currentColor"/><path d="M12 8v4M10 14l-4 2M14 14l4 2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>`)}
             </div>`;
@@ -216,7 +227,7 @@ export class PluginProjectFindFiles extends PluginBaseModule {
         const searching = this.phase === 'searching';
         return html`
             <form class="ff-form" @submit=${this.onSubmit} @keydown=${this.onKeyDown}>
-                <div class="ff-query ${this.error ? 'is-invalid' : ''}">
+                <div class="ff-query ${this.error ? 'is-invalid' : ''}" data-tour="findfiles-query">
                     <input name="searchText" type="search" autocomplete="off" spellcheck="false"
                         placeholder=${this.msg.placeholder} aria-label=${this.msg.placeholder}
                         aria-invalid=${this.error ? 'true' : 'false'}
@@ -229,7 +240,7 @@ export class PluginProjectFindFiles extends PluginBaseModule {
                         @click=${() => this.toggleOption('regex')}>.*</button>
                 </div>
 
-                <label class="ff-field">
+                <label class="ff-field" data-tour="findfiles-project">
                     <span>${this.msg.project}</span>
                     <select name="filterProject" @change=${this.onProject}>
                         ${ids.map(p => html`<option value=${String(p)} ?selected=${selected === String(p)}>${this.projectLabel(p)}</option>`)}
@@ -238,10 +249,10 @@ export class PluginProjectFindFiles extends PluginBaseModule {
                 </label>
 
                 ${searching
-                    ? html`<button type="button" class="ff-btn is-secondary" @click=${this.cancel}>${this.msg.cancel}</button>`
-                    : html`<button type="submit" class="ff-btn">${this.msg.search}</button>`}
+                    ? html`<button type="button" class="ff-btn is-secondary" data-tour="findfiles-search" @click=${this.cancel}>${this.msg.cancel}</button>`
+                    : html`<button type="submit" class="ff-btn" data-tour="findfiles-search">${this.msg.search}</button>`}
 
-                <fieldset class="ff-types">
+                <fieldset class="ff-types" data-tour="findfiles-types">
                     <legend>${this.msg.types}</legend>
                     ${FILE_TYPES.map(t => html`
                         <button type="button" class="ff-chip" aria-pressed=${this.types.includes(t)}
@@ -254,26 +265,26 @@ export class PluginProjectFindFiles extends PluginBaseModule {
     private renderStatus(): TemplateResult {
         const files = this.results.length;
         const matches = this.results.reduce((s, r) => s + r.total, 0);
-        if (this.error) return html`<p class="ff-status is-error" role="alert">${this.error}</p>`;
-        if (this.phase === 'idle') return html`<p class="ff-status">${this.msg.hint}</p>`;
+        if (this.error) return html`<p data-tour="findfiles-status" class="ff-status is-error" role="alert">${this.error}</p>`;
+        if (this.phase === 'idle') return html`<p data-tour="findfiles-status" class="ff-status">${this.msg.hint}</p>`;
         if (this.phase === 'searching') {
             const pct = this.total ? Math.round((this.done / this.total) * 100) : 0;
             return html`
-                <div class="ff-status" role="status">
+                <div data-tour="findfiles-status" class="ff-status" role="status">
                     <span>${fill(this.msg.searching, { done: this.fmt(this.done), total: this.fmt(this.total) })}</span>
                     <span class="ff-progress"><span style="width:${pct}%"></span></span>
                 </div>`;
         }
         if (this.phase === 'cancelled') {
-            return html`<p class="ff-status" role="status">${fill(this.msg.cancelled, { matches: this.fmt(matches), files: this.fmt(files) })}</p>`;
+            return html`<p data-tour="findfiles-status" class="ff-status" role="status">${fill(this.msg.cancelled, { matches: this.fmt(matches), files: this.fmt(files) })}</p>`;
         }
-        if (!files) return html`<p class="ff-status" role="status">${fill(this.msg.noResults, { scanned: this.fmt(this.total) })}</p>`;
-        return html`<p class="ff-status" role="status">${fill(this.msg.summary, { matches: this.fmt(matches), files: this.fmt(files), scanned: this.fmt(this.total) })}</p>`;
+        if (!files) return html`<p data-tour="findfiles-status" class="ff-status" role="status">${fill(this.msg.noResults, { scanned: this.fmt(this.total) })}</p>`;
+        return html`<p data-tour="findfiles-status" class="ff-status" role="status">${fill(this.msg.summary, { matches: this.fmt(matches), files: this.fmt(files), scanned: this.fmt(this.total) })}</p>`;
     }
 
     private renderList(): TemplateResult {
         return html`
-            <ul class="results-list ff-results">
+            <ul class="results-list ff-results" data-tour=${this.results.length ? 'findfiles-results' : nothing}>
                 ${this.results.map(r => {
                     const open = !this.collapsed.has(r.key);
                     return html`
