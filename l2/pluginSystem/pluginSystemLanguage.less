@@ -1,61 +1,223 @@
 /// <mls fileReference="_100555_/l2/pluginSystem/pluginSystemLanguage.less" enhancement="_102027_/l2/enhancementStyle" />
 
 plugin-system--plugin-system-language-100555 {
-
+    display: block;
     font-family: @font-family-primary;
     font-size: @font-size-16;
     font-weight: @font-weight-normal;
-    line-height: 1.5;
+    line-height: 1.45;
     color: @text-default;
     background-color: @surface-bg;
 
     .plugin-container {
-        padding: .5rem;
+        padding: @space-24;
+        max-width: 560px;
+    }
 
-        details>div {
-            margin-left: 1rem;
-            margin-top: .3rem;
+    .lang-head {
+        display: flex;
+        align-items: flex-start;
+        gap: 12px;
+        margin-bottom: 20px;
+
+        h3 {
+            margin: 0;
+            font-size: 18px;
+            color: @text-strong;
+        }
+
+        p {
+            margin: 2px 0 0;
+            color: @text-muted;
+            font-size: 13px;
         }
     }
 
-    button {
-        background-color: @button-primary-bg;
-        border-radius: 8px;
-        border: none;
-        box-shadow: 0px 1px 3px 0px @border-subtle;
-        display: flex;
-        flex-direction: row;
-        justify-content: center;
-        gap: .2rem;
-        font-weight: 700;
-        align-items: center;
+    .lang-head-ico {
+        width: 40px;
         height: 40px;
-        transition: height 0.3s cubic-bezier(0.25, 0.1, 0.25, 1);
-        padding: 0.5rem;
-        color: #fff;
+        flex: none;
+        border-radius: @radius-medium;
+        display: grid;
+        place-items: center;
+        background-color: @selected-bg;
+        color: @selected-text;
+
+        svg {
+            width: 22px;
+            height: 22px;
+        }
+    }
+
+    .lang-options {
+        display: grid;
+        gap: @space-8;
+    }
+
+    .lang-option {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        width: 100%;
+        padding: 12px 14px;
+        border: 1px solid @border-subtle;
+        border-radius: @radius-medium;
+        background-color: @surface-bg;
+        color: @text-default;
+        font: inherit;
+        text-align: left;
         cursor: pointer;
-        min-width: 80px;
 
         &:hover {
-            background-color: @button-primary-bg-hover;
+            background-color: @surface-bg-hover;
+        }
+
+        &:focus-visible {
+            outline: 2px solid @focus-ring;
+            outline-offset: 2px;
+        }
+
+        &.selected {
+            border-color: @selected-border;
+            background-color: @selected-bg;
+
+            .lang-radio {
+                border-color: @selected-border;
+
+                &::after {
+                    content: "";
+                    width: 8px;
+                    height: 8px;
+                    border-radius: 50%;
+                    background-color: @selected-border;
+                }
+            }
         }
     }
 
-    input,
-    select,
-    textarea {
-        display: block;
-        font-size: 1rem;
-        line-height: 1.5;
-        color: #000000;
-        background-color: #fff;
-        background-clip: padding-box;
-        border: 1px solid #ced4da;
-        border-radius: 0.25rem;
-        transition: border-color 0.15s ease-in-out, box-shadow 0.15s ease-in-out;
-        outline: none;
+    .lang-radio {
+        width: 18px;
+        height: 18px;
+        flex: none;
+        border-radius: 50%;
+        border: 2px solid @border-default;
+        display: grid;
+        place-items: center;
     }
 
+    .lang-flag {
+        width: 28px;
+        height: 28px;
+        flex: none;
+        display: grid;
+        place-items: center;
+        color: @text-muted;
+
+        svg {
+            width: 28px;
+            height: 28px;
+        }
+    }
+
+    .lang-text {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+    }
+
+    .lang-name {
+        color: @text-strong;
+        font-weight: 500;
+    }
+
+    .lang-detail {
+        color: @text-muted;
+        font-size: @font-size-12;
+    }
+
+    .lang-tag {
+        flex: none;
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: @font-size-12;
+        color: @text-muted;
+        border: 1px solid @border-subtle;
+        border-radius: @radius-small;
+        padding: 1px 6px;
+    }
+
+    .lang-actions {
+        display: flex;
+        align-items: center;
+        gap: @space-8;
+        margin-top: @space-16;
+    }
+
+    .lang-save,
+    .lang-cancel {
+        font: inherit;
+        font-size: 14px;
+        padding: 8px 18px;
+        border-radius: @radius-small;
+        cursor: pointer;
+    }
+
+    .lang-save {
+        border: 0;
+        background-color: @button-primary-bg;
+        color: @button-primary-text;
+        font-weight: @font-weight-bold;
+
+        &:hover:not([disabled]) {
+            background-color: @button-primary-bg-hover;
+        }
+
+        &[disabled] {
+            background-color: @button-primary-bg-disabled;
+            color: @button-primary-text-disabled;
+            cursor: default;
+        }
+    }
+
+    .lang-cancel {
+        border: 1px solid @border-subtle;
+        background-color: transparent;
+        color: @text-default;
+
+        &:hover {
+            background-color: @surface-bg-hover;
+        }
+    }
+
+    .lang-status {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        margin-top: 14px;
+        color: @status-success-text;
+        font-size: 13px;
+    }
+
+    .lang-status-hint {
+        color: @text-muted;
+        font-size: @font-size-12;
+    }
+
+    .lang-link {
+        border: 0;
+        padding: 0;
+        background: transparent;
+        color: @link-text;
+        font: inherit;
+        text-decoration: underline;
+        cursor: pointer;
+    }
+
+    .lang-foot {
+        margin-top: 20px;
+        padding-top: 14px;
+        border-top: 1px solid @border-subtle;
+        color: @text-muted;
+        font-size: @font-size-12;
+    }
 }
-
-

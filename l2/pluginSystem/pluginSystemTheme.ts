@@ -1,24 +1,35 @@
 /// <mls fileReference="_100555_/l2/pluginSystem/pluginSystemTheme.ts" enhancement="_102027_/l2/enhancementLit" />
 
-import { html, css, svg, TemplateResult } from 'lit';
-import { customElement, property, query } from 'lit/decorators.js';
+import { html, svg, TemplateResult } from 'lit';
+import { customElement, property, state } from 'lit/decorators.js';
 import { PluginBaseModule } from '/_102027_/l2/pluginBaseModule.js';
+import { getMessageKey } from '/_102029_/l2/libCommom.js';
 
 /// **collab_i18n_start**
 const message_pt = {
-    alterarLabel: 'Alterar',
     themeLabel: 'Tema',
-    themeOptDark: 'Escuro',
+    subtitleStudio: 'Claro ou escuro no Studio. O app mantém o tema dele.',
+    subtitleApp: 'Claro ou escuro neste app.',
+    themeOptSystem: 'Padrão do sistema',
+    themeOptSystemDetail: 'Segue o sistema operacional (agora: {theme})',
     themeOptLight: 'Claro',
-    themeOptDf: 'Padrão',
+    themeOptDark: 'Escuro',
+    save: 'Salvar',
+    cancel: 'Cancelar',
+    saved: 'Tema salvo:',
 }
 
 const message_en = {
-    alterarLabel: 'Change',
     themeLabel: 'Theme',
-    themeOptDark: 'Dark',
+    subtitleStudio: 'Light or dark in the Studio. The app keeps its own theme.',
+    subtitleApp: 'Light or dark in this app.',
+    themeOptSystem: 'System default',
+    themeOptSystemDetail: 'Follows the operating system (now: {theme})',
     themeOptLight: 'Light',
-    themeOptDf: 'Default',
+    themeOptDark: 'Dark',
+    save: 'Save',
+    cancel: 'Cancel',
+    saved: 'Theme saved:',
 }
 
 type MessageType = typeof message_en;
@@ -29,17 +40,87 @@ const messages: { [key: string]: MessageType } = {
 }
 /// **collab_i18n_end**
 
-export const pluginData: mls.plugin.IPluginData = {
+type ThemeChoice = 'system' | 'light' | 'dark';
+
+type StudioThemeModule = {
+    isStudioThemeActive(): boolean;
+    getStudioTheme(): 'light' | 'dark';
+    getStudioThemeChoice(): ThemeChoice | null;
+    setStudioTheme(choice: ThemeChoice): 'light' | 'dark';
+    getAppThemeChoice(): ThemeChoice;
+    setAppTheme(choice: ThemeChoice): 'light' | 'dark';
+};
+
+// Same keys and marker as _102033_/l2/cbe/studioTheme.ts; read here only for the synchronous
+// panel summary (the module itself is loaded on demand).
+const STUDIO_THEME_KEY = 'collab_studio_theme';
+const APP_THEME_KEY = 'collab_app_theme';
+const APP_THEME_ATTR = 'data-studio-app-theme';
+
+// Same name as USER_SETTINGS_CHANGED_EVENT in _100554_/l2/serviceUser.ts (the panel refreshes the row value).
+const USER_SETTINGS_CHANGED_EVENT = 'collab-user-settings-changed';
+
+const CHOICES: ThemeChoice[] = ['system', 'light', 'dark'];
+
+function loadThemeModule(): Promise<StudioThemeModule | undefined> {
+    return import('/_102033_/l2/cbe/studioTheme.js')
+        .then((module) => module as unknown as StudioThemeModule)
+        .catch((error) => {
+            console.error('[pluginSystemTheme] could not load studioTheme', error);
+            return undefined;
+        });
+}
+
+function readKey(key: string): string | null {
+    try {
+        return localStorage.getItem(key);
+    } catch {
+        return null;
+    }
+}
+
+function systemTheme(): 'light' | 'dark' {
+    try {
+        return window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    } catch {
+        return 'light';
+    }
+}
+
+/** The saved choice for what is on screen: the studio's while in studio mode, the app's otherwise. */
+function savedChoice(): ThemeChoice {
+    const inStudio = typeof document !== 'undefined' && document.documentElement.hasAttribute(APP_THEME_ATTR);
+    const value = readKey(inStudio ? STUDIO_THEME_KEY : APP_THEME_KEY);
+    if (value === 'light' || value === 'dark' || value === 'system') return value;
+    if (inStudio) return document.documentElement.classList.contains('dark') ? 'dark' : 'light';
+    return 'system';
+}
+
+function choiceLabel(choice: ThemeChoice, msg: MessageType): string {
+    if (choice === 'light') return msg.themeOptLight;
+    if (choice === 'dark') return msg.themeOptDark;
+    return msg.themeOptSystem;
+}
+
+export const pluginData: mls.plugin.IPluginData & { getTitle(): string; getSummary(): string } = {
     title: "Theme",
     getSvg(): TemplateResult {
         return svg`
-    <svg  width="22px" height="22px" viewBox="-7.5 0 32 32" version="1.1" xmlns="http://www.w3.org/2000/svg">
-        <path d="M9.75 8.25v0.219c0 0.844-0.375 1.25-1.156 1.25s-1.125-0.406-1.125-1.25v-0.219c0-0.813 0.344-1.219 1.125-1.219s1.156 0.406 1.156 1.219zM12.063 9.25l0.156-0.188c0.469-0.688 1.031-0.781 1.625-0.344 0.625 0.438 0.719 1.031 0.25 1.719l-0.188 0.156c-0.469 0.688-1.031 0.781-1.625 0.313-0.625-0.438-0.688-0.969-0.219-1.656zM5 9.063l0.125 0.188c0.469 0.688 0.406 1.219-0.188 1.656-0.625 0.469-1.219 0.375-1.688-0.313l-0.125-0.156c-0.469-0.688-0.406-1.281 0.188-1.719 0.625-0.438 1.219-0.281 1.688 0.344zM8.594 11.125c2.656 0 4.844 2.188 4.844 4.875 0 2.656-2.188 4.813-4.844 4.813-2.688 0-4.844-2.156-4.844-4.813 0-2.688 2.156-4.875 4.844-4.875zM1.594 12.5l0.219 0.063c0.813 0.25 1.063 0.719 0.844 1.469-0.25 0.75-0.75 0.969-1.531 0.719l-0.219-0.063c-0.781-0.25-1.063-0.719-0.844-1.469 0.25-0.75 0.75-0.969 1.531-0.719zM15.375 12.563l0.219-0.063c0.813-0.25 1.313-0.031 1.531 0.719s-0.031 1.219-0.844 1.469l-0.188 0.063c-0.813 0.25-1.313 0.031-1.531-0.719-0.25-0.75 0.031-1.219 0.813-1.469zM8.594 18.688c1.469 0 2.688-1.219 2.688-2.688 0-1.5-1.219-2.719-2.688-2.719-1.5 0-2.719 1.219-2.719 2.719 0 1.469 1.219 2.688 2.719 2.688zM0.906 17.281l0.219-0.063c0.781-0.25 1.281-0.063 1.531 0.688 0.219 0.75-0.031 1.219-0.844 1.469l-0.219 0.063c-0.781 0.25-1.281 0.063-1.531-0.688-0.219-0.75 0.063-1.219 0.844-1.469zM16.094 17.219l0.188 0.063c0.813 0.25 1.063 0.719 0.844 1.469s-0.719 0.938-1.531 0.688l-0.219-0.063c-0.781-0.25-1.063-0.719-0.813-1.469 0.219-0.75 0.719-0.938 1.531-0.688zM3.125 21.563l0.125-0.188c0.469-0.688 1.063-0.75 1.688-0.313 0.594 0.438 0.656 0.969 0.188 1.656l-0.125 0.188c-0.469 0.688-1.063 0.75-1.688 0.313-0.594-0.438-0.656-0.969-0.188-1.656zM13.906 21.375l0.188 0.188c0.469 0.688 0.375 1.219-0.25 1.656-0.594 0.438-1.156 0.375-1.625-0.313l-0.156-0.188c-0.469-0.688-0.406-1.219 0.219-1.656 0.594-0.438 1.156-0.375 1.625 0.313zM9.75 23.469v0.25c0 0.844-0.375 1.25-1.156 1.25s-1.125-0.406-1.125-1.25v-0.25c0-0.844 0.344-1.25 1.125-1.25s1.156 0.406 1.156 1.25z"></path>
-        </svg>
+    <svg width="22px" height="22px" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="9"/>
+        <path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor"/>
+    </svg>
     `;
-    }
+    },
+    /** Localized row title for the user settings panel. */
+    getTitle(): string {
+        return messages[getMessageKey(messages)].themeLabel;
+    },
+    /** Current choice for the user settings panel ("Escuro", "Claro" or "Padrão do sistema"). */
+    getSummary(): string {
+        return choiceLabel(savedChoice(), messages[getMessageKey(messages)]);
+    },
 };
-
 
 @customElement('plugin-system--plugin-system-theme-100555')
 export class PluginSystemTheme100555 extends PluginBaseModule {
@@ -47,9 +128,29 @@ export class PluginSystemTheme100555 extends PluginBaseModule {
     private msg: MessageType = messages['en'];
 
     @property({ type: Boolean }) autoPrepare: boolean = false;
-    @property() actualTheme: string = 'default';
-    @query('.select-theme') selectTheme: HTMLSelectElement | undefined;
 
+    /** Saved choice: 'system', 'light' or 'dark'. */
+    @property() actualTheme: ThemeChoice = 'system';
+
+    /** Option picked but not saved yet; empty when nothing changed. */
+    @state() private pending: ThemeChoice | '' = '';
+
+    /** Confirmation shown after saving; empty hides it. */
+    @state() private status = '';
+
+    @state() private themeModule: StudioThemeModule | undefined;
+
+    /** Resolves once the theme module is loaded and the saved choice is read. */
+    public ready: Promise<void> = Promise.resolve();
+
+    connectedCallback() {
+        super.connectedCallback();
+        this.actualTheme = savedChoice();
+        this.ready = loadThemeModule().then((module) => {
+            this.themeModule = module;
+            this.actualTheme = this.readChoice();
+        });
+    }
 
     firstUpdated() {
         if (!this.autoPrepare) return;
@@ -66,51 +167,95 @@ export class PluginSystemTheme100555 extends PluginBaseModule {
     render(): TemplateResult {
         const lang = this.getMessageKey(messages);
         this.msg = messages[lang];
-        this.getUserSettings();
+        const selected = this.pending || this.actualTheme;
+        const dirty = !!this.pending && this.pending !== this.actualTheme;
+        const inStudio = this.inStudio();
 
         return html`
             <div class="plugin-container">
-                  <details open> 
-                <summary>${this.msg.themeLabel}</summary>
-                <div>
-                    <select style="width:200px" .value=${this.actualTheme} class="select-theme">
-                        <option value="default">${this.msg.themeOptDf}</option>
-                        <option value="dark">${this.msg.themeOptDark}</option>
-                        <option value="light">${this.msg.themeOptLight}</option>
-                    </select>
-                    <button style="margin-top:1rem" @click=${this.handleChangeThemeClick}>${this.msg.alterarLabel}</button>
+                <div class="theme-head">
+                    <span class="theme-head-ico">${pluginData.getSvg()}</span>
+                    <div>
+                        <h3>${this.msg.themeLabel}</h3>
+                        <p>${inStudio ? this.msg.subtitleStudio : this.msg.subtitleApp}</p>
+                    </div>
                 </div>
-            </details>
+                <div class="theme-options" role="radiogroup" aria-label=${this.msg.themeLabel}>
+                    ${CHOICES.map((choice) => this.renderOption(choice, selected))}
+                </div>
+                <div class="theme-actions">
+                    <button class="theme-save" ?disabled=${!dirty || !this.themeModule} @click=${this.save}>${this.msg.save}</button>
+                    ${dirty ? html`<button class="theme-cancel" @click=${this.cancel}>${this.msg.cancel}</button>` : html``}
+                </div>
+                ${this.status ? html`<div class="theme-status" role="status">✓ ${this.status}</div>` : html``}
             </div>
         `;
     }
 
-
-    private handleChangeThemeClick() {
-        if (!this.selectTheme) return;
-        const theme = this.selectTheme.value;
-        this.setUserTheme(theme);
-        location.reload();
+    private renderOption(choice: ThemeChoice, selected: ThemeChoice): TemplateResult {
+        const isSelected = choice === selected;
+        const detail = choice === 'system'
+            ? this.msg.themeOptSystemDetail.replace('{theme}', choiceLabel(systemTheme(), this.msg).toLowerCase())
+            : '';
+        return html`
+            <button
+                class="theme-option ${isSelected ? 'selected' : ''}"
+                role="radio"
+                aria-checked=${isSelected ? 'true' : 'false'}
+                data-value=${choice}
+                @click=${() => this.pick(choice)}>
+                <span class="theme-radio"></span>
+                <span class="theme-swatch ${choice}">${this.choiceIcon(choice)}</span>
+                <span class="theme-text">
+                    <span class="theme-name">${choiceLabel(choice, this.msg)}</span>
+                    ${detail ? html`<span class="theme-detail">${detail}</span>` : html``}
+                </span>
+            </button>
+        `;
     }
 
-    private getUserSettings() {
-        let userTheme = this.getUserTheme();
-        if (!userTheme) userTheme = this.getUserThemeOS();
-        this.actualTheme = userTheme;
-
+    private choiceIcon(choice: ThemeChoice): TemplateResult {
+        if (choice === 'light') {
+            return svg`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>`;
+        }
+        if (choice === 'dark') {
+            return svg`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>`;
+        }
+        return svg`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>`;
     }
 
-    private setUserTheme(theme: string) {
-        localStorage.setItem('_100554_serviceUserSettings_theme', theme);
+    private inStudio(): boolean {
+        if (this.themeModule) return this.themeModule.isStudioThemeActive();
+        return document.documentElement.hasAttribute(APP_THEME_ATTR);
     }
 
-    private getUserTheme() {
-        return localStorage.getItem('_100554_serviceUserSettings_theme');
+    private readChoice(): ThemeChoice {
+        const module = this.themeModule;
+        if (!module) return savedChoice();
+        if (module.isStudioThemeActive()) return module.getStudioThemeChoice() ?? module.getStudioTheme();
+        return module.getAppThemeChoice();
     }
 
-    private getUserThemeOS() {
-        const isDarkMode = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-        return isDarkMode ? 'dark' : 'light';
+    private pick(choice: ThemeChoice) {
+        this.status = '';
+        this.pending = choice === this.actualTheme ? '' : choice;
     }
 
+    private cancel() {
+        this.pending = '';
+    }
+
+    private save() {
+        const choice = this.pending;
+        const module = this.themeModule;
+        if (!choice || !module) return;
+        this.pending = '';
+        // Studio mode: the studio's own theme (the app gets its theme back on leaving).
+        // Otherwise: the app's theme, which bootstrap applies before first paint.
+        if (module.isStudioThemeActive()) module.setStudioTheme(choice);
+        else module.setAppTheme(choice);
+        this.actualTheme = choice;
+        this.status = `${this.msg.saved} ${choiceLabel(choice, this.msg)}`;
+        window.dispatchEvent(new CustomEvent(USER_SETTINGS_CHANGED_EVENT, { detail: { setting: 'theme' } }));
+    }
 }
