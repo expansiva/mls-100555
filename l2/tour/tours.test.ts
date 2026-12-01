@@ -19,6 +19,17 @@ test('every tour id carries the project prefix, and every word is in both catalo
   }
 });
 
+test('the Explore tour: every anchor marked in pluginExploreList2, offered once, reopened by the "?"', () => {
+  const tours = read('tours.ts');
+  const start = tours.indexOf('export const EXPLORE_TOUR');
+  const anchors = [...tours.slice(start, tours.indexOf('\n};', start)).matchAll(/data-tour="([\w-]+)"/gu)].map(m => m[1]);
+  assert.equal(anchors.length, 6);
+  const panel = read('../pluginExplore/pluginExploreList2.ts');
+  for (const anchor of anchors) assert.ok(panel.includes(`data-tour="${anchor}"`) || panel.includes(`'${anchor}'`), anchor);
+  assert.ok(panel.includes('offerTour(EXPLORE_TOUR,') && panel.includes('.tour=${EXPLORE_TOUR}'));
+  assert.ok(panel.includes("from '/_102027_/l2/tour/tour.js'") && panel.includes("import '/_102027_/l2/tour/tourHelp.js'"));
+});
+
 test('the Find in Files tour: every anchor marked in the plugin, offered once, reopened by the "?"', () => {
   const tours = read('tours.ts');
   const start = tours.indexOf('export const FIND_FILES_TOUR');

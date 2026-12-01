@@ -1,6 +1,6 @@
 /// <mls fileReference="_100555_/l2/pluginExplore/pluginExploreList2.ts" enhancement="_102027_/l2/enhancementLit" /> 
 
-import { html, css, svg, TemplateResult } from 'lit';
+import { html, css, svg, nothing, TemplateResult } from 'lit';
 import { repeat } from 'lit/directives/repeat.js';
 import { customElement, property, queryAll, state } from 'lit/decorators.js';
 import { selectLevel, forceServiceInstance, getBaseTemplate, getInstanceByFile, OpenedFileL2, saveOpenedFile } from '/_102027_/l2/libCommom.js';
@@ -12,6 +12,9 @@ import { PluginBaseModule } from '/_102027_/l2/pluginBaseModule.js';
 
 import { isNameValid } from '/_102027_/l2/libCommom.js';
 import '/_100555_/l2/pluginExplore/mlsFileTree2.js';
+import { offerTour } from '/_102027_/l2/tour/tour.js';
+import '/_102027_/l2/tour/tourHelp.js';
+import { EXPLORE_TOUR } from '/_100555_/l2/tour/tours.js';
 
 /// **collab_i18n_start**
 const message_pt = {
@@ -319,8 +322,15 @@ export class PluginExploreList2 extends PluginBaseModule {
 
     }
 
+    // The first time the list has files, the tour is offered (once per version: the engine remembers).
+    private tourOffered = false;
+
     async updated(changedProperties: Map<string | number | symbol, unknown>) {
         super.updated(changedProperties);
+        if (!this.tourOffered && this.mode === 'list' && this.info.tot > 0) {
+            this.tourOffered = true;
+            setTimeout(() => offerTour(EXPLORE_TOUR, { busy: false }), 800);
+        }
         const propMode = changedProperties.get('mode');
         if (propMode && this.mode === 'list') {
             this.init();
@@ -388,19 +398,21 @@ export class PluginExploreList2 extends PluginBaseModule {
         return html`
         <div class="ex2-header">
             <div class="ex2-row">
-                <div class="ex2-search">
+                <div class="ex2-search" data-tour="explore-search">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
                     <input type="search" placeholder="${this.msg.search}" .value=${this.searchTerm} @input="${this.filterLiChange}">
                 </div>
-                <button class="ex2-add" title="${this.msg.addNewFile}" @click="${this.showAdd}">
+                <button class="ex2-add" data-tour="explore-add" title="${this.msg.addNewFile}" @click="${this.showAdd}">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
                 </button>
+                <collab-tour-help-102027 class="ex2-help" .tour=${EXPLORE_TOUR}></collab-tour-help-102027>
             </div>
             <div class="ex2-row ex2-filters">
-                <div class="ex2-seg" role="tablist" ?hidden=${treeMode}>
+                <!-- Escondido no modo árvore: sem a marca, o passo do tour é pulado em vez de contado. -->
+                <div class="ex2-seg" role="tablist" ?hidden=${treeMode} data-tour=${treeMode ? nothing : 'explore-views'}>
                     ${views.map((v) => html`<button role="tab" aria-selected="${this.modeView === v.v}" class="${this.modeView === v.v ? 'active' : ''}" @click=${() => this.setView(v.v)}>${v.label}</button>`)}
                 </div>
-                <div class="ex2-selects">
+                <div class="ex2-selects" data-tour="explore-filters">
                     <select title="${this.msg.projectFolder}" @change=${this.changeSelectProject} .value="${String(this.filterProject)}">
                         ${this.myDep.map((p) => html`<option value="${p}" ?selected=${this.filterProject === p}>${p}</option>`)}
                         <option value="0" ?selected=${this.filterProject === 0}>${this.msg.localProject}</option>
@@ -412,7 +424,7 @@ export class PluginExploreList2 extends PluginBaseModule {
                     </select>
                 </div>
             </div>
-            <div class="ex2-row ex2-stats">
+            <div class="ex2-row ex2-stats" data-tour="explore-stats">
                 <span class="ex2-total">${this.info.tot} ${this.msg.totalFiles}</span>
                 ${chip('error', this.info.error, this.msg.withErrors, 'err')}
                 ${chip('local', this.info.storage, this.msg.local, 'loc')}
@@ -754,7 +766,7 @@ export class PluginExploreList2 extends PluginBaseModule {
         return html`
             <li @click="${this.clickOptOpen}" class="ex2-file ${selected ? 'selected' : ''} ${menuOpen ? 'menu-open' : ''}" .myFile=${file} .nameFilter="${nameFilter}" ?disabled=${!validProject}>
                 <div class="elContent">
-                    <div class="ex2-file-row">
+                    <div class="ex2-file-row" data-tour="explore-file">
                         <span class="ex2-icon">${this.fileSvg(file)}</span>
                         <span class="ex2-file-text">
                             <span class="spanFileName ${file.status === 'deleted' ? 'fileDeleted' : ''}">${name}</span>
